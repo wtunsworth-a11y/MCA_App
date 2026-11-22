@@ -1669,6 +1669,9 @@ select.msel {
 
         <!-- STEP 1: Passcode -->
         <div id="enrollStep1">
+          <div style="background:#FFF8E1;border:1px solid #FFE082;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:0.8rem;color:#8D6E00;line-height:1.5;">
+            <strong><span data-icon="warning" data-size="14"></span> Open MCApp in Google Chrome.</strong> Not Ecosia, and not a link opened inside another app (WhatsApp, Facebook). The app's data, login and fingerprint are stored <strong>separately in each browser</strong> — enrol and work from the <strong>same</strong> browser every time. In a different browser the steward's profile and records won't be there, and fingerprint sign-in can fail. Add MCApp to the Home screen from Chrome.
+          </div>
           <div class="enroll-section-title">Coordinator Passcode</div>
           <div class="enroll-section-sub">Enter the MCA coordinator setup passcode to proceed. Contact your project coordinator if you do not have it.</div>
           <div class="form-group">
@@ -12621,7 +12624,7 @@ function openDB(cb) {
  */
 var UPLOAD_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxqEnJ1XaIXJaIZBElOvvmNfZaN8JdoStMAhOOeTSSogWmcANNkWuMPNwnzyjJCZR8XRg/exec';
 var UPLOAD_SECRET   = 'MCA_STEWARD_UPLOAD_2026'; /* shared secret checked by the script */
-var APP_BUILD       = 'mcapp-v147'; /* kept in step with the service-worker CACHE_NAME */
+var APP_BUILD       = 'mcapp-v148'; /* kept in step with the service-worker CACHE_NAME */
 
 /* Coordinator-tools reveal gesture: tap the Profile app-version line 5× within
    a few seconds to reveal the 'Coordinator Tools' entry on any phone — lets a

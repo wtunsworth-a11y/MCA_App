@@ -8305,7 +8305,7 @@ function renderDashboardStatus() {
       { name:'Met Stations',     icon:'raingauge', nav:'screen-meteo-setup', s:_linkedStatus(ms, mr, 'met_station_id', clan) }
     ];
     /* phenology: readings aren't per-plant, so status is "did I observe this month" */
-    var ownedPp = pp.filter(function(p){ return p.status==='approved' && (isOversight() || p.owner_clan===clan || p.owner_clan_2===clan || !p.owner_clan); });
+    var ownedPp = pp.filter(function(p){ return p.status==='approved' && phenoOwnedByMyClan(p); });
     var phThis = ph.filter(function(r){ return r.timestamp && monthKey(new Date(r.timestamp))===monthKey(); });
     var phenoDone = phThis.length>0;
     var phenoSent = phThis.some(function(r){ return r.synced; });
@@ -8391,7 +8391,7 @@ function _perfSteward(el, monLabel, nextMon){
       {name:'Service Delivery',icon:'clipboard',s:_linkedStatus(fc,fv,'facility_id',clan)},
       {name:'Met Stations',icon:'raingauge',s:_linkedStatus(ms,mr,'met_station_id',clan)}
     ];
-    var ownedPp=pp.filter(function(p){return p.status==='approved'&&(isOversight()||p.owner_clan===clan||p.owner_clan_2===clan||!p.owner_clan);});
+    var ownedPp=pp.filter(function(p){return p.status==='approved'&&phenoOwnedByMyClan(p);});
     var phThis=ph.filter(function(r){return r.timestamp&&monthKey(new Date(r.timestamp))===mk;});
     var phenoDone=phThis.length>0, phenoSent=phThis.some(function(r){return r.synced;});
     mods.push({name:'Phenology',icon:'flower',s:{total:ownedPp.length,done:phenoDone?ownedPp.length:0,due:(ownedPp.length>0&&!phenoDone)?ownedPp.length:0,overdue:0,sent:phenoSent?ownedPp.length:0,unsent:phenoDone&&!phenoSent?ownedPp.length:0}});
@@ -8508,7 +8508,7 @@ function _calMonitoring(mk, isFuture, isPast, data){
     { name:'Service Delivery', icon:'clipboard', nav:'screen-sdm', s:stat(data.fc,data.fv,'facility_id') },
     { name:'Met Stations', icon:'raingauge', nav:'screen-meteo-setup', s:stat(data.ms,data.mr,'met_station_id') }
   ];
-  var ownedPp = data.pp.filter(function(p){ return p.status==='approved' && (isOversight() || p.owner_clan===clan||p.owner_clan_2===clan||!p.owner_clan); });
+  var ownedPp = data.pp.filter(function(p){ return p.status==='approved' && phenoOwnedByMyClan(p); });
   var phThis = data.ph.filter(function(r){ return r.timestamp && monthKey(new Date(r.timestamp))===mk; });
   out.push({ name:'Phenology', icon:'flower', nav:'screen-pheno-setup', s:{ total:ownedPp.length, done: phThis.length?ownedPp.length:0, sent: phThis.some(function(r){return r.synced;})?ownedPp.length:0 } });
   return out;
@@ -10831,6 +10831,7 @@ function initPheno() {
   document.getElementById('phenoLoading').style.display = 'block';
   document.getElementById('phenoContent').style.display = 'none';
   getAllRecords('pheno_plots', function(plots) {
+    plots = plots.filter(phenoOwnedByMyClan);   /* only this steward's clan */
     document.getElementById('phenoLoading').style.display = 'none';
     document.getElementById('phenoContent').style.display = 'block';
     var approved = plots.filter(function(p){ return p.status==='approved'; });
@@ -10901,6 +10902,7 @@ function initPhenoPlots() {
 }
 function renderPhenoPlots(targets) {
   getAllRecords('pheno_plots', function(plots) {
+    plots = plots.filter(phenoOwnedByMyClan);   /* only this steward's clan */
     var h='';
     PHENO_CROPS.forEach(function(cr) {
       var target=phenoTargetFor(myClan(), cr.key, targets);
@@ -11589,7 +11591,17 @@ function submitLivelihood(){
   });
 }
 
-function phenoOwnedByMyClan(p){ return isOversight() || !p.owner_clan || p.owner_clan===myClan() || p.owner_clan_2===myClan(); }
+/* Clan scope for phenology plots. A steward's phone pulls the FULL pheno
+   registry (all clans) so coordinators can approve, so every steward-facing
+   screen MUST filter to their own clan. owner_clan is set only at approval, so
+   a pending plot is scoped by proposed_clan (the registering steward's clan) —
+   never shown to other clans. Oversight roles see everything. */
+function phenoOwnedByMyClan(p){
+  if (isOversight()) return true;
+  var c = myClan();
+  if (p.owner_clan) return p.owner_clan===c || p.owner_clan_2===c;
+  return p.proposed_clan===c;
+}
 
 function phenoRegistryRecord(r){ return { uid:r.uid, crop_type:r.crop_type, plant_num:r.plant_num, lat:r.lat, lng:r.lng, location_name:r.location_name, notes:r.notes, marker_type:r.marker_type||null, dbh_cm:(r.dbh_cm!=null?r.dbh_cm:null), dbh_date:r.dbh_date||null, established_date:r.established_date, device_time:r.device_time||null, clock_ok:(r.clock_ok!==undefined?r.clock_ok:null), status:r.status, proposed_clan:r.proposed_clan, owner_clan:r.owner_clan||null, owner_clan_2:r.owner_clan_2||null, approved_date:r.approved_date||null, inactive_reason:r.inactive_reason||null }; }
 function postRegisterPheno(rec){ if(!UPLOAD_ENDPOINT||!navigator.onLine||!rec||!rec.uid) return; fetch(UPLOAD_ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({_action:'register_pheno_plot',_secret:UPLOAD_SECRET,record:phenoRegistryRecord(rec)})}).catch(function(){}); }
@@ -12624,7 +12636,7 @@ function openDB(cb) {
  */
 var UPLOAD_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxqEnJ1XaIXJaIZBElOvvmNfZaN8JdoStMAhOOeTSSogWmcANNkWuMPNwnzyjJCZR8XRg/exec';
 var UPLOAD_SECRET   = 'MCA_STEWARD_UPLOAD_2026'; /* shared secret checked by the script */
-var APP_BUILD       = 'mcapp-v148'; /* kept in step with the service-worker CACHE_NAME */
+var APP_BUILD       = 'mcapp-v149'; /* kept in step with the service-worker CACHE_NAME */
 
 /* Coordinator-tools reveal gesture: tap the Profile app-version line 5× within
    a few seconds to reveal the 'Coordinator Tools' entry on any phone — lets a

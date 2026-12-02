@@ -8,7 +8,7 @@
  *
  * Bump CACHE_NAME on a deploy you want to force a clean re-cache.
  */
-const CACHE_NAME = 'mcapp-v149';
+const CACHE_NAME = 'mcapp-v150';
 const CORE_ASSETS = [
   './',
   './index.html',

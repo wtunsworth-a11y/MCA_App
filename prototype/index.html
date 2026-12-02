@@ -10921,8 +10921,8 @@ function renderPhenoPlots(targets) {
           h+='<span style="font-size:0.73rem;color:#aaa;flex:1;">Not established</span>';
           h+='<button class="btn-sm-export" style="background:#E65100;color:#fff;padding:4px 10px;font-size:0.7rem;" onclick="openEstablishPlant(\''+cr.key+'\','+n+',null)">+ Establish</button>';
         } else if(plot.status==='pending') {
-          h+='<span style="font-size:0.72rem;color:#F57F17;flex:1;">⏳ Pending<br><span style="color:#888;">'+(plot.location_name||plot.lat+'°S')+'</span></span>';
-          h+='<button class="btn-sm-export" style="background:#43A047;color:#fff;padding:4px 8px;font-size:0.7rem;" onclick="approvePlot('+plot.id+')">✓ Approve</button>';
+          h+='<span style="font-size:0.72rem;color:#F57F17;flex:1;">⏳ '+(isOversight()?'Pending':'Awaiting coordinator approval')+'<br><span style="color:#888;">'+(plot.location_name||plot.lat+'°S')+'</span></span>';
+          if(isOversight()) h+='<button class="btn-sm-export" style="background:#43A047;color:#fff;padding:4px 8px;font-size:0.7rem;" onclick="approvePlot('+plot.id+')">✓ Approve</button>';
         } else if(plot.status==='approved') {
           h+='<span style="font-size:0.72rem;color:#2E7D32;flex:1;">✓ Approved<br><span style="color:#888;">'+(plot.location_name||(plot.lat+'°S, '+plot.lng+'°E'))+'</span></span>';
           h+='<button class="btn-sm-export" style="background:#fff;color:#B71C1C;border:1px solid #FFCDD2;padding:4px 8px;font-size:0.7rem;" onclick="openInactivePlot('+plot.id+',\''+cr.label+'\','+n+',\''+(plot.location_name||plot.lat+'°S')+'\')">Report Inactive</button>';
@@ -11049,6 +11049,7 @@ function submitEstablish() {
 }
 
 function approvePlot(id) {
+  if(!isOversight()){ toast('Only a coordinator can approve trees.'); return; }
   getAllRecords('pheno_plots',function(plots){
     var plot=plots.find(function(p){return p.id===id;});
     if(plot){
@@ -12636,7 +12637,7 @@ function openDB(cb) {
  */
 var UPLOAD_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxqEnJ1XaIXJaIZBElOvvmNfZaN8JdoStMAhOOeTSSogWmcANNkWuMPNwnzyjJCZR8XRg/exec';
 var UPLOAD_SECRET   = 'MCA_STEWARD_UPLOAD_2026'; /* shared secret checked by the script */
-var APP_BUILD       = 'mcapp-v149'; /* kept in step with the service-worker CACHE_NAME */
+var APP_BUILD       = 'mcapp-v150'; /* kept in step with the service-worker CACHE_NAME */
 
 /* Coordinator-tools reveal gesture: tap the Profile app-version line 5× within
    a few seconds to reveal the 'Coordinator Tools' entry on any phone — lets a

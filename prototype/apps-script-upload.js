@@ -86,6 +86,34 @@ function getOrCreateFolder(name, parent) {
   return root.createFolder(name);
 }
 
+/* ── Concurrency-safe JSON map registries ──────────────────────────────────
+ * _enrolments.json and the authorisation files (_module_training, _trainer_certs,
+ * _vc_auditors) are the AUTHORITATIVE online record, read-modify-written on every
+ * ping/grant. With no lock, two concurrent writers clobber each other; worse, a
+ * read that lands mid-write parses as empty and the next save WIPES the whole file
+ * (this is what reduced the roster from ~49 to 11). These helpers serialise writers
+ * and NEVER overwrite a non-empty file that failed to parse, so the record can't be
+ * silently destroyed. */
+function _withLock(fn) {
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(25000); }
+  catch (e) { return { status:'error', message:'Server busy — please retry.' }; }
+  try { return fn(); }
+  finally { try { lock.releaseLock(); } catch (e) {} }
+}
+/* Load a JSON object-map for a read-modify-write. {ok:true,map} for a missing or
+ * genuinely empty file; {ok:false} for a NON-EMPTY file that won't parse, so the
+ * caller ABORTS instead of overwriting good data with an empty map. */
+function _loadMapForWrite(name) {
+  var folder = getDataFolder();
+  var fs = folder.getFilesByName(name);
+  if (!fs.hasNext()) return { ok:true, map:{} };
+  var txt = fs.next().getBlob().getDataAsString();
+  if (!txt || !txt.trim()) return { ok:true, map:{} };
+  try { return { ok:true, map: (JSON.parse(txt) || {}) }; }
+  catch (e) { return { ok:false, map:null }; }
+}
+
 /* ─── Zone configuration ────────────────────────────────────────────── */
 /* The authoritative zone list: the coordinator-saved _zones.json if present,
    otherwise the built-in default. Used by the zones endpoint AND the reports
@@ -1066,15 +1094,17 @@ function grantVcAuthorisation(record) {
   if (!record || !record.stewardId || !record.commodity) {
     return { status:'error', message:'Missing stewardId or commodity' };
   }
-  try {
-    var data = loadVcAuditorsFile();
+  return _withLock(function(){
+    var ld = _loadMapForWrite('_vc_auditors.json');
+    if (!ld.ok) return { status:'error', message:'Auditor register temporarily unreadable — not overwriting. Retry.' };
+    var data = ld.map;
     var sid  = String(record.stewardId).trim().toUpperCase();
     if (!data[sid]) data[sid] = [];
     var exists = data[sid].some(function(r){ return r.commodity === record.commodity && r.status !== 'revoked'; });
     if (!exists) { data[sid].push(record); }
     saveVcAuditorsFile(data);
     return { status:'ok', message:'Auditor authorised', stewardId:sid, commodity:record.commodity, duplicate:exists };
-  } catch(err) { return { status:'error', message:err.toString() }; }
+  });
 }
 /* Revoke previously-granted commodities: mark them status 'revoked' so
  * getVcAuditors stops returning them and the auditor's phone drops the tile. */
@@ -1082,8 +1112,10 @@ function revokeVcAuthorisation(record) {
   if (!record || !record.stewardId || !record.commodities || !record.commodities.length) {
     return { status:'error', message:'Missing stewardId or commodities' };
   }
-  try {
-    var data = loadVcAuditorsFile();
+  return _withLock(function(){
+    var ld = _loadMapForWrite('_vc_auditors.json');
+    if (!ld.ok) return { status:'error', message:'Auditor register temporarily unreadable — not overwriting. Retry.' };
+    var data = ld.map;
     var sid  = String(record.stewardId).trim().toUpperCase();
     var recs = data[sid] || [];
     var revoke = {}; record.commodities.forEach(function(c){ revoke[c] = true; });
@@ -1096,7 +1128,7 @@ function revokeVcAuthorisation(record) {
     data[sid] = recs;
     saveVcAuditorsFile(data);
     return { status:'ok', message:'Auditor authorisation revoked', stewardId:sid, count:n };
-  } catch(err) { return { status:'error', message:err.toString() }; }
+  });
 }
 function getVcAuditors(stewardId) {
   if (!stewardId) {
@@ -1149,8 +1181,10 @@ function grantModuleTraining(record) {
   if (!record || !record.stewardId || !record.modules || !record.modules.length) {
     return { status:'error', message:'Missing stewardId or modules' };
   }
-  try {
-    var data = loadModuleTrainingFile(); var sid = String(record.stewardId).trim().toUpperCase();
+  return _withLock(function(){
+    var ld = _loadMapForWrite('_module_training.json');
+    if (!ld.ok) return { status:'error', message:'Module grants temporarily unreadable — not overwriting. Retry.' };
+    var data = ld.map; var sid = String(record.stewardId).trim().toUpperCase();
     if (!data[sid]) data[sid] = [];
     record.modules.forEach(function(m){
       var exists = data[sid].some(function(r){ return r.module === m && r.status !== 'revoked'; });
@@ -1158,7 +1192,7 @@ function grantModuleTraining(record) {
     });
     saveModuleTrainingFile(data);
     return { status:'ok', message:'Modules unlocked', stewardId:sid, count:record.modules.length };
-  } catch(err) { return { status:'error', message:err.toString() }; }
+  });
 }
 /* Revoke previously-granted modules: mark them status 'revoked' so
  * getModuleTraining stops returning them and the steward's device drops the
@@ -1167,8 +1201,10 @@ function revokeModuleTraining(record) {
   if (!record || !record.stewardId || !record.modules || !record.modules.length) {
     return { status:'error', message:'Missing stewardId or modules' };
   }
-  try {
-    var data = loadModuleTrainingFile(); var sid = String(record.stewardId).trim().toUpperCase();
+  return _withLock(function(){
+    var ld = _loadMapForWrite('_module_training.json');
+    if (!ld.ok) return { status:'error', message:'Module grants temporarily unreadable — not overwriting. Retry.' };
+    var data = ld.map; var sid = String(record.stewardId).trim().toUpperCase();
     var recs = data[sid] || [];
     var revoke = {}; record.modules.forEach(function(m){ revoke[m] = true; });
     var n = 0;
@@ -1180,7 +1216,7 @@ function revokeModuleTraining(record) {
     data[sid] = recs;
     saveModuleTrainingFile(data);
     return { status:'ok', message:'Modules revoked', stewardId:sid, count:n };
-  } catch(err) { return { status:'error', message:err.toString() }; }
+  });
 }
 function getModuleTraining(stewardId) {
   if (!stewardId) { return ContentService.createTextOutput(JSON.stringify({ status:'error', message:'Missing stewardId' })).setMimeType(ContentService.MimeType.JSON); }
@@ -1230,8 +1266,10 @@ function certifyTrainer(body) {
   if (!body || !body.stewardId || !body.records || body.records.length === 0) {
     return { status: 'error', message: 'Missing stewardId or records' };
   }
-  try {
-    var data  = loadTrainerCertsFile();
+  return _withLock(function(){
+    var ld = _loadMapForWrite('_trainer_certs.json');
+    if (!ld.ok) return { status:'error', message:'Trainer certs temporarily unreadable — not overwriting. Retry.' };
+    var data  = ld.map;
     var sid   = body.stewardId;
     if (!data[sid]) data[sid] = [];
 
@@ -1258,9 +1296,7 @@ function certifyTrainer(body) {
     }
 
     return { status: 'ok', stewardId: sid, added: added, total: data[sid].length };
-  } catch(err) {
-    return { status: 'error', message: err.toString() };
-  }
+  });
 }
 
 /* Revoke trainer certifications for the given topic_ids: mark the matching
@@ -1270,8 +1306,10 @@ function revokeTrainerCert(body) {
   if (!body || !body.stewardId || !body.topic_ids || !body.topic_ids.length) {
     return { status: 'error', message: 'Missing stewardId or topic_ids' };
   }
-  try {
-    var data = loadTrainerCertsFile();
+  return _withLock(function(){
+    var ld = _loadMapForWrite('_trainer_certs.json');
+    if (!ld.ok) return { status:'error', message:'Trainer certs temporarily unreadable — not overwriting. Retry.' };
+    var data = ld.map;
     var want = String(body.stewardId).trim().toUpperCase();
     var key  = null;
     for (var k in data) { if (String(k).trim().toUpperCase() === want) { key = k; break; } }
@@ -1287,9 +1325,7 @@ function revokeTrainerCert(body) {
     data[key] = recs;
     saveTrainerCertsFile(data);
     return { status: 'ok', message: 'Trainer certification revoked', stewardId: body.stewardId, count: n };
-  } catch(err) {
-    return { status: 'error', message: err.toString() };
-  }
+  });
 }
 
 function getTrainerCerts(stewardId) {
@@ -1640,28 +1676,32 @@ function saveEnrolments(obj) {
  * the upload path); the ping alone leaves the prior upload flag untouched. */
 function registerEnrolment(rec, uploaded) {
   if (!rec || !rec.stewardId) return { status:'error', message:'Missing stewardId' };
-  var map = loadEnrolments();
-  var id  = String(rec.stewardId);
-  var now = new Date().toISOString();
-  var prev = map[id] || {};
-  map[id] = {
-    stewardId:   id,
-    name:        rec.name    || prev.name    || '',
-    role:        rec.role    || prev.role    || '',
-    zone:        rec.zone    || prev.zone    || '',
-    zone_id:     rec.zone_id || prev.zone_id || '',
-    clan:        rec.clan    || prev.clan    || '',
-    village:     rec.village || prev.village || '',
-    enrolled_at: rec.enrolled_at || prev.enrolled_at || now,
-    first_seen:  prev.first_seen || now,
-    last_seen:   now,
-    app_build:   rec.app_build || prev.app_build || '',
-    verify_method: rec.verify_method || prev.verify_method || '',
-    consent_at:  rec.consent_at || prev.consent_at || '',
-    has_uploaded: uploaded ? true : (prev.has_uploaded || false)
-  };
-  saveEnrolments(map);
-  return { status:'ok', message:'Enrolment recorded', stewardId:id };
+  return _withLock(function(){
+    var ld = _loadMapForWrite('_enrolments.json');
+    if (!ld.ok) return { status:'error', message:'Roster temporarily unreadable — not overwriting (no data lost). Retry.' };
+    var map = ld.map;
+    var id  = String(rec.stewardId);
+    var now = new Date().toISOString();
+    var prev = map[id] || {};
+    map[id] = {
+      stewardId:   id,
+      name:        rec.name    || prev.name    || '',
+      role:        rec.role    || prev.role    || '',
+      zone:        rec.zone    || prev.zone    || '',
+      zone_id:     rec.zone_id || prev.zone_id || '',
+      clan:        rec.clan    || prev.clan    || '',
+      village:     rec.village || prev.village || '',
+      enrolled_at: rec.enrolled_at || prev.enrolled_at || now,
+      first_seen:  prev.first_seen || now,
+      last_seen:   now,
+      app_build:   rec.app_build || prev.app_build || '',
+      verify_method: rec.verify_method || prev.verify_method || '',
+      consent_at:  rec.consent_at || prev.consent_at || '',
+      has_uploaded: uploaded ? true : (prev.has_uploaded || false)
+    };
+    saveEnrolments(map);
+    return { status:'ok', message:'Enrolment recorded', stewardId:id, count: Object.keys(map).length };
+  });
 }
 function getEnrolments() {
   var map = loadEnrolments();
@@ -2152,7 +2192,7 @@ function doPost(e) {
  *   • open  <your web-app URL>?action=version  in a browser, or
  *   • run   backendVersion()  in the Apps Script editor (see the Execution log).
  * If this doesn't match the file you were given, the deploy is stale. */
-var BACKEND_VERSION = '2026-11-21.1 — revoke endpoints for value-chain auditor (revoke_vc_authorisation) + trainer cert (revoke_trainer_cert), for tick/untick grant screens; incl. .15.1 registry media separation';
+var BACKEND_VERSION = '2026-12-08.1 — durable registries: LockService + never-overwrite-on-corrupt-read guard on enrolments and all authorisation writers (fixes roster/authorisation wipes); incl. .11-21 revoke endpoints + registry media separation';
 function backendVersion(){ Logger.log('MCA backend ' + BACKEND_VERSION); return BACKEND_VERSION; }
 
 function doGet(e) {

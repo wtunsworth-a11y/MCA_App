@@ -1647,7 +1647,7 @@ select.msel {
     <div class="screen" id="screen-enroll">
       <button class="back-btn" onclick="goBack()" style="position:absolute;top:12px;left:10px;z-index:30;background:none;border:none;padding:4px 10px;cursor:pointer;color:#fff;font-size:1.6rem;line-height:1;" aria-label="Back to app">←</button>
       <div class="enroll-header">
-        <div class="enroll-header-title">New Steward Setup</div>
+        <div class="enroll-header-title" id="enrollHeaderTitle">Coordinator Tools</div>
         <div class="enroll-header-sub">Coordinator use only · Managalas Conservation Area</div>
         <div class="enroll-logos">
           <img src="logos/CIFOR-ICRAF-white-logo.png" alt="CIFOR-ICRAF" style="height:34px;width:auto;object-fit:contain;opacity:0.92;">
@@ -1684,11 +1684,11 @@ select.msel {
           </div>
           <div class="enroll-status" id="enrollPassStatus"></div>
           <button class="enroll-next-btn" id="enrollPassBtn" onclick="enrollCheckPasscode()">Verify →</button>
-          <button class="btn-outline" id="enrollApproveFacBtn" style="display:none;margin-top:10px;width:100%;border-color:#283593;color:#283593;" onclick="showScreen('screen-facility-approve')"><span data-icon="school" data-size="14"></span> Approve Facilities</button>
-          <button class="btn-outline" id="enrollApproveMetBtn" style="display:none;margin-top:8px;width:100%;border-color:#37474F;color:#37474F;" onclick="showScreen('screen-met-approve')"><span data-icon="cloudrain" data-size="14"></span> Approve Met Stations</button>
-          <button class="btn-outline" id="enrollApproveTreeBtn" style="display:none;margin-top:8px;width:100%;border-color:#E65100;color:#E65100;" onclick="showScreen('screen-pheno-approve')"><span data-icon="tree" data-size="14"></span> Approve Trees</button>
-          <button class="btn-outline" id="enrollApproveWaterBtn" style="display:none;margin-top:8px;width:100%;border-color:#0277BD;color:#0277BD;" onclick="showScreen('screen-water-approve')"><span data-icon="spring" data-size="14"></span> Approve Water Sources</button>
-          <button class="btn-outline" id="enrollDateReviewBtn" style="display:none;margin-top:8px;width:100%;border-color:#00695C;color:#00695C;" onclick="showScreen('screen-date-review')"><span data-icon="calendar" data-size="14"></span> Date Review</button>
+          <button class="btn-outline" id="enrollApproveFacBtn" style="display:none;margin-top:10px;width:100%;border-color:#283593;color:#283593;" onclick="nav('screen-facility-approve')"><span data-icon="school" data-size="14"></span> Approve Facilities</button>
+          <button class="btn-outline" id="enrollApproveMetBtn" style="display:none;margin-top:8px;width:100%;border-color:#37474F;color:#37474F;" onclick="nav('screen-met-approve')"><span data-icon="cloudrain" data-size="14"></span> Approve Met Stations</button>
+          <button class="btn-outline" id="enrollApproveTreeBtn" style="display:none;margin-top:8px;width:100%;border-color:#E65100;color:#E65100;" onclick="nav('screen-pheno-approve')"><span data-icon="tree" data-size="14"></span> Approve Trees</button>
+          <button class="btn-outline" id="enrollApproveWaterBtn" style="display:none;margin-top:8px;width:100%;border-color:#0277BD;color:#0277BD;" onclick="nav('screen-water-approve')"><span data-icon="spring" data-size="14"></span> Approve Water Sources</button>
+          <button class="btn-outline" id="enrollDateReviewBtn" style="display:none;margin-top:8px;width:100%;border-color:#00695C;color:#00695C;" onclick="nav('screen-date-review')"><span data-icon="calendar" data-size="14"></span> Date Review</button>
           <button class="btn-outline" id="enrollEnrolmentsBtn" style="display:none;margin-top:8px;width:100%;border-color:#6A1B9A;color:#6A1B9A;" onclick="nav('screen-enrolments')"><span data-icon="people" data-size="14"></span> Enrolled People</button>
           <button class="btn-outline" id="enrollGrantAuthBtn" style="display:none;margin-top:8px;width:100%;border-color:#1B5E20;color:#1B5E20;" onclick="showGrantAuth()"><span data-icon="mortarboard" data-size="14"></span> Grant Training Authorisation</button>
           <button class="btn-outline" id="enrollGrantVcAuthBtn" style="display:none;margin-top:8px;width:100%;border-color:#6A1B9A;color:#6A1B9A;" onclick="showGrantVcAuth()"><span data-icon="clipboard" data-size="14"></span> Authorise Value-Chain Auditor</button>
@@ -6237,6 +6237,7 @@ function showScreen(id) {
   if (id === 'screen-met-approve') initMetApprove();
   if (id === 'screen-pheno-approve') initPhenoApprove();
   if (id === 'screen-date-review') initDateReview();
+  if (id === 'screen-enroll') { var _eht=document.getElementById('enrollHeaderTitle'); if(_eht) _eht.textContent='Coordinator Tools'; }
   if (id === 'screen-issue-reports') initIssueReports();
   if (id === 'screen-report-issue') initReportIssue();
   if (id === 'screen-distribution') initDistribution();
@@ -6690,6 +6691,7 @@ function _enrollShowStep2() {
   document.getElementById('edot1').classList.remove('active');
   document.getElementById('edot1').classList.add('done');
   document.getElementById('edot2').classList.add('active');
+  var _ht=document.getElementById('enrollHeaderTitle'); if(_ht) _ht.textContent='New Steward Setup';
 }
 
 /* ── Enrollment: Step 2 — Profile ── */
@@ -12665,7 +12667,7 @@ function openDB(cb) {
  */
 var UPLOAD_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxqEnJ1XaIXJaIZBElOvvmNfZaN8JdoStMAhOOeTSSogWmcANNkWuMPNwnzyjJCZR8XRg/exec';
 var UPLOAD_SECRET   = 'MCA_STEWARD_UPLOAD_2026'; /* shared secret checked by the script */
-var APP_BUILD       = 'mcapp-v151'; /* kept in step with the service-worker CACHE_NAME */
+var APP_BUILD       = 'mcapp-v152'; /* kept in step with the service-worker CACHE_NAME */
 
 /* Coordinator-tools reveal gesture: tap the Profile app-version line 5× within
    a few seconds to reveal the 'Coordinator Tools' entry on any phone — lets a

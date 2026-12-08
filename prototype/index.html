@@ -2873,7 +2873,8 @@ select.msel {
             <div id="wsTypeHint" style="font-size:0.72rem;color:#888;margin-top:8px;">Natural sources use water-condition checks (rivers add a Secchi disc, creeks add pond skaters &amp; shading). Engineered sources are checked at both the source and the delivery end.</div>
           </div>
           <div class="card" style="padding:12px 16px;margin-bottom:10px;">
-            <div class="transect-row"><span class="td-label"><span data-icon="pin" data-size="14"></span> GPS</span><span id="wsGPS" style="font-size:0.78rem;color:#2E6B38;font-weight:600;">Acquiring…</span></div>
+            <div class="transect-row"><span class="td-label"><span data-icon="pin" data-size="14"></span> GPS <span style="color:#B71C1C;font-weight:400;">*</span></span><span id="wsGPS" style="font-size:0.78rem;color:#2E6B38;font-weight:600;">Acquiring…</span></div>
+            <button type="button" id="wsGpsRetry" onclick="wsRetryGPS()" style="display:none;margin-top:8px;width:100%;background:#fff;border:1px solid #0277BD;color:#0277BD;border-radius:8px;padding:8px;font-size:0.78rem;font-weight:600;cursor:pointer;"><span data-icon="pin" data-size="13"></span> Retry location</button>
           </div>
           <div class="form-group">
             <label class="form-label"><span data-icon="camera" data-size="14"></span> Reference Photo <span style="color:#B71C1C;">*</span></label>
@@ -10529,12 +10530,39 @@ function initRegisterSource() {
   var ps = document.getElementById('wsPhotoStatus'); if (ps){ ps.textContent='No photo taken'; ps.style.color='#888'; }
   var pb = document.getElementById('wsPhotoBox');
   if (pb) pb.innerHTML = '<div style="text-align:center;color:#999;"><div style="font-size:2rem;">'+icon('camera',30)+'</div><div style="font-size:0.73rem;margin-top:2px;">Tap to capture photo</div></div>';
-  var g = document.getElementById('wsGPS');
-  if (g){ g.innerHTML=''+icon('pin',13)+' Acquiring GPS…'; g.style.color='#888'; }
-  captureGPS(function(gps, err){
-    if (gps){ wsGPSFix=gps; if(g){ g.textContent=gps.lat+'°, '+gps.lng+'°  ±'+gps.accuracy+'m'; g.style.color='#2E6B38'; } }
-    else { if(g){ g.innerHTML=''+icon('warning',13)+' '+err; g.style.color='#E65100'; } }
-  });
+  var rb = document.getElementById('wsGpsRetry'); if (rb) rb.style.display='none';
+  wsAcquireGPS();
+}
+/* A water source MUST carry at least an approximate location — it is the only
+   common reference for the place, so the form will not save without one. A
+   precise GNSS fix is preferred; a coarse network/last-known fix is accepted and
+   marked "approx". Retry re-acquires ONLY the sensor — it never clears the
+   name / type / photo, so a steward can step into the open and try again without
+   losing their work. */
+var WS_GPS_OPTS = { maximumAge:60000, coarseTimeout:20000, coarseMaxAge:600000 };
+function wsAcquireGPS(){
+  var g=document.getElementById('wsGPS'); var rb=document.getElementById('wsGpsRetry');
+  if(g){ g.innerHTML=''+icon('pin',13)+' Acquiring GPS…'; g.style.color='#888'; }
+  if(rb){ rb.style.display='none'; rb.disabled=false; }
+  captureGPS(_wsApplyGps, WS_GPS_OPTS);
+}
+function _wsApplyGps(gps, err){
+  var g=document.getElementById('wsGPS'); var rb=document.getElementById('wsGpsRetry');
+  if(gps){
+    wsGPSFix=gps;
+    if(g){ g.textContent=gps.lat+'°, '+gps.lng+'°  ±'+gps.accuracy+'m'+(gps.source==='coarse'?' (approx)':''); g.style.color=(gps.source==='coarse')?'#E65100':'#2E6B38'; }
+    if(rb){ rb.style.display='none'; rb.disabled=false; }
+  } else {
+    wsGPSFix=null;
+    if(g){ g.innerHTML=icon('warning',13)+' '+err+' — step into the open and tap Retry.'; g.style.color='#E65100'; }
+    if(rb){ rb.style.display='block'; rb.disabled=false; rb.innerHTML='<span data-icon="pin" data-size="13"></span> Retry location'; try{ hydrateIcons(rb); }catch(e){} }
+  }
+}
+function wsRetryGPS(){
+  var g=document.getElementById('wsGPS'); var rb=document.getElementById('wsGpsRetry');
+  if(g){ g.textContent='Acquiring…'; g.style.color='#888'; }
+  if(rb){ rb.disabled=true; rb.textContent='Acquiring…'; }
+  captureGPS(_wsApplyGps, WS_GPS_OPTS);
 }
 
 function wsSelectType(key) {
@@ -10562,7 +10590,7 @@ function submitWaterSource() {
   name = name.trim();
   if (!name) { toast('Enter a source name.'); return; }
   if (!wsSelectedType) { toast('Select the water source type.'); return; }
-  if (!wsGPSFix) { toast('Wait for GPS before submitting.'); return; }
+  if (!wsGPSFix) { toast('Need a location first — tap "Retry location", or step into the open.'); return; }
   if (!wsPhotoData) { toast('Capture a reference photo first.'); return; }
   var months=['January','February','March','April','May','June','July','August','September','October','November','December'];
   var now=new Date();
@@ -10571,7 +10599,7 @@ function submitWaterSource() {
     uid: generateRecordId('WSRC'),
     name: name,
     source_type: wsSelectedType,
-    lat: wsGPSFix.lat, lng: wsGPSFix.lng, gps_accuracy: wsGPSFix.accuracy,
+    lat: wsGPSFix.lat, lng: wsGPSFix.lng, gps_accuracy: wsGPSFix.accuracy, gps_source: wsGPSFix.source || null,
     description: ((document.getElementById('wsDesc')||{}).value||'').trim(),
     photo: wsPhotoData,
     status: 'pending',
@@ -10594,7 +10622,7 @@ function wsRegistryRecord(r) {
   /* strip the local autoincrement id; uid is the shared identity */
   return {
     uid: r.uid, name: r.name, source_type: r.source_type,
-    lat: r.lat, lng: r.lng, gps_accuracy: r.gps_accuracy,
+    lat: r.lat, lng: r.lng, gps_accuracy: r.gps_accuracy, gps_source: r.gps_source || null,
     description: r.description, photo: null,
     photo_thumb: r.photo_thumb || null, photo_file: r.photo_file || null, photo_url: r.photo_url || null,
     status: r.status, proposed_by: r.proposed_by, proposed_clan: r.proposed_clan,
@@ -10695,7 +10723,7 @@ function renderWaterApprove() {
       var _wp = r.photo_thumb || r.photo;
       if (_wp) h += '<img src="'+_wp+'" style="width:100%;max-height:120px;object-fit:cover;border-radius:8px;margin-bottom:8px;" alt="Source photo">';
       else if (r.photo_url) h += '<a href="'+r.photo_url+'" target="_blank" rel="noopener" style="display:inline-block;margin-bottom:8px;font-size:0.8rem;color:#1565C0;">View photo ↗</a>';
-      h += '<div style="font-size:0.74rem;color:#666;">'+icon('pin',13)+' '+(r.lat||'?')+', '+(r.lng||'?')+'</div>';
+      h += '<div style="font-size:0.74rem;color:#666;">'+icon('pin',13)+' '+(r.lat||'?')+', '+(r.lng||'?')+(r.gps_source==='coarse'?' <span style="color:#E65100;font-weight:600;">(approx)</span>':'')+'</div>';
       h += '<div style="font-size:0.74rem;color:#666;margin-bottom:6px;">Proposed by '+(r.proposed_by||'—')+' · clan <strong>'+(r.proposed_clan||'—')+'</strong></div>';
       if (r.description) h += '<div style="font-size:0.73rem;color:#888;margin-bottom:8px;">'+r.description+'</div>';
       h += '<div class="form-group" style="margin-bottom:8px;"><label class="form-label" style="font-size:0.72rem;">Owner clan <span style="color:#B71C1C;">*</span></label>';
@@ -12637,7 +12665,7 @@ function openDB(cb) {
  */
 var UPLOAD_ENDPOINT = 'https://script.google.com/macros/s/AKfycbxqEnJ1XaIXJaIZBElOvvmNfZaN8JdoStMAhOOeTSSogWmcANNkWuMPNwnzyjJCZR8XRg/exec';
 var UPLOAD_SECRET   = 'MCA_STEWARD_UPLOAD_2026'; /* shared secret checked by the script */
-var APP_BUILD       = 'mcapp-v150'; /* kept in step with the service-worker CACHE_NAME */
+var APP_BUILD       = 'mcapp-v151'; /* kept in step with the service-worker CACHE_NAME */
 
 /* Coordinator-tools reveal gesture: tap the Profile app-version line 5× within
    a few seconds to reveal the 'Coordinator Tools' entry on any phone — lets a
